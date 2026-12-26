@@ -6,7 +6,6 @@ from kubernetes import client, config
 
 
 def running_images(namespace):
-    config.load_kube_config()
     images = {}
     for pod in client.CoreV1Api().list_namespaced_pod(namespace).items:
         for status in pod.status.container_statuses or []:
@@ -41,6 +40,7 @@ def parse(report):
 
 
 def main():
+    config.load_kube_config()
     namespace = sys.argv[1] if len(sys.argv) > 1 else "default"
     results, failed = [], False
     for ref, pods in running_images(namespace).items():

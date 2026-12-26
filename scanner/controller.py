@@ -67,8 +67,12 @@ def worker():
 
 
 @kopf.on.startup()
-def start(**_):
-    config.load_kube_config()
+def start(settings, **_):
+    settings.posting.enabled = False
+    if os.getenv("KUBERNETES_SERVICE_HOST"):
+        config.load_incluster_config()
+    else:
+        config.load_kube_config()
     threading.Thread(target=worker, daemon=True).start()
 
 

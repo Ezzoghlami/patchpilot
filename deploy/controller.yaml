@@ -1,0 +1,59 @@
+apiVersion: v1
+kind: Namespace
+metadata: {name: patchpilot}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: patchpilot, namespace: patchpilot}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: patchpilot, namespace: default}
+rules:
+  - {apiGroups: [""], resources: [pods], verbs: [get, list, watch]}
+  - {apiGroups: [patchpilot.io], resources: [vulnerabilityreports], verbs: [get, list, create, update]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: patchpilot, namespace: default}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: patchpilot}
+subjects:
+  - {kind: ServiceAccount, name: patchpilot, namespace: patchpilot}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: patchpilot-discovery}
+rules:
+  - {apiGroups: [apiextensions.k8s.io], resources: [customresourcedefinitions], verbs: [get, list, watch]}
+  - {apiGroups: [""], resources: [namespaces], verbs: [get, list, watch]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: patchpilot-discovery}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: patchpilot-discovery}
+subjects:
+  - {kind: ServiceAccount, name: patchpilot, namespace: patchpilot}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: patchpilot, namespace: patchpilot}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: patchpilot}
+  template:
+    metadata:
+      labels: {app: patchpilot}
+    spec:
+      serviceAccountName: patchpilot
+      containers:
+        - name: controller
+          image: patchpilot:0.1.1
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 3Gi}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {}
