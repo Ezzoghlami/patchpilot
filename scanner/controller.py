@@ -50,15 +50,17 @@ def worker():
     while True:
         wake.clear()
         try:
+            public = scan.exposed_pods(NAMESPACE)
             for ref, pods in scan.running_images(NAMESPACE).items():
                 pods = sorted(pods)
                 at, entry = cache.get(ref, (0, None))
                 stale = time.monotonic() - at > RESCAN_SECONDS
                 if entry is None or entry["status"] == "error" or stale:
                     at, entry = time.monotonic(), scan_image(ref, pods)
-                elif entry["pods"] == pods:
+                elif entry["pods"] == pods and entry.get("exposed") == bool(public & set(pods)):
                     continue
                 entry["pods"] = pods
+                entry["exposed"] = bool(public & set(pods))
                 save(entry)
                 cache[ref] = (at, entry)
         except Exception:

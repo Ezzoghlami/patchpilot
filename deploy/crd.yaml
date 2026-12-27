@@ -26,3 +26,5 @@ spec:
         - {name: Total, type: integer, jsonPath: .report.total}
         - {name: Fixable, type: integer, jsonPath: .report.fixable}
         - {name: Exploited, type: integer, jsonPath: .report.exploited}
+        - {name: P1, type: integer, jsonPath: .report.p1}
+        - {name: Exposed, type: boolean, jsonPath: .report.exposed}

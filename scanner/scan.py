@@ -15,6 +15,24 @@ def running_images(namespace):
     return images
 
 
+def exposed_pods(namespace):
+    core = client.CoreV1Api()
+    routed = set()
+    for ingress in client.NetworkingV1Api().list_namespaced_ingress(namespace).items:
+        for rule in ingress.spec.rules or []:
+            for route in rule.http.paths if rule.http else []:
+                if route.backend.service:
+                    routed.add(route.backend.service.name)
+    pods = set()
+    for service in core.list_namespaced_service(namespace).items:
+        public = service.metadata.name in routed or service.spec.type in ("NodePort", "LoadBalancer")
+        if public and service.spec.selector:
+            selector = ",".join(f"{k}={v}" for k, v in service.spec.selector.items())
+            found = core.list_namespaced_pod(namespace, label_selector=selector)
+            pods.update(pod.metadata.name for pod in found.items)
+    return pods
+
+
 def scan(ref):
     result = subprocess.run(
         ["grype", f"registry:{ref}", "--platform", "linux/amd64", "-o", "json", "-q"],

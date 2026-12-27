@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 
 from kubernetes import client, config
 
+import risk
+
 GROUP, VERSION, PLURAL = "patchpilot.io", "v1alpha1", "vulnerabilityreports"
 
 
@@ -16,11 +18,9 @@ def build(entry):
         "scannedAt": datetime.now(timezone.utc).isoformat(),
     }
     if entry["status"] == "scanned":
-        findings = sorted(
-            entry["findings"],
-            key=lambda f: (f["known_exploited"], bool(f["fixed_in"]), f["epss"]),
-            reverse=True,
-        )
+        report["exposed"] = entry.get("exposed", False)
+        findings = risk.rank(entry["findings"], report["exposed"])
+        report["p1"] = sum(1 for f in findings if f["priority"] == "P1")
         report["total"] = len(findings)
         report["fixable"] = sum(1 for f in findings if f["fixed_in"])
         report["exploited"] = len({f["id"] for f in findings if f["known_exploited"]})

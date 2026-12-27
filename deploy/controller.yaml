@@ -11,6 +11,8 @@ kind: Role
 metadata: {name: patchpilot, namespace: default}
 rules:
   - {apiGroups: [""], resources: [pods], verbs: [get, list, watch]}
+  - {apiGroups: [""], resources: [services], verbs: [list]}
+  - {apiGroups: [networking.k8s.io], resources: [ingresses], verbs: [list]}
   - {apiGroups: [patchpilot.io], resources: [vulnerabilityreports], verbs: [get, list, create, update]}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -48,7 +50,7 @@ spec:
       serviceAccountName: patchpilot
       containers:
         - name: controller
-          image: patchpilot:0.1.1
+          image: patchpilot:0.2.1
           resources:
             requests: {cpu: 100m, memory: 256Mi}
             limits: {memory: 3Gi}
