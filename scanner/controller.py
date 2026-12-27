@@ -45,13 +45,41 @@ def save(entry):
     logging.info("Report %s saved (%s)", name, entry["status"])
 
 
+def repository(ref):
+    return ref.split("@")[0]
+
+
+def retire(running, cache):
+    api = client.CustomObjectsApi()
+    args = (publish.GROUP, publish.VERSION, NAMESPACE, publish.PLURAL)
+    for item in api.list_namespaced_custom_object(*args)["items"]:
+        report = item["report"]
+        old = report["image"]
+        if old in running or report["status"] == "replaced":
+            continue
+        new = next((e for ref, (_, e) in cache.items()
+                    if ref in running and repository(ref) == repository(old)
+                    and e["status"] == "scanned"), None)
+        if new is None:
+            continue
+        before = {f["id"] for f in report.get("topFindings", []) if f.get("priority") == "P1"}
+        still = before & {f["id"] for f in new["findings"]}
+        report.update(status="replaced", replacedBy=new["image"],
+                      replacedAt=datetime.now(timezone.utc).isoformat(),
+                      resolvedP1=sorted(before - still), openP1=sorted(still))
+        api.replace_namespaced_custom_object(*args, item["metadata"]["name"], item)
+        cache.pop(old, None)
+        logging.info("%s replaced, resolved: %s, still open: %s", old, before - still, still)
+
+
 def worker():
     cache = {}
     while True:
         wake.clear()
         try:
             public = scan.exposed_pods(NAMESPACE)
-            for ref, pods in scan.running_images(NAMESPACE).items():
+            running = scan.running_images(NAMESPACE)
+            for ref, pods in running.items():
                 pods = sorted(pods)
                 at, entry = cache.get(ref, (0, None))
                 stale = time.monotonic() - at > RESCAN_SECONDS
@@ -63,6 +91,7 @@ def worker():
                 entry["exposed"] = bool(public & set(pods))
                 save(entry)
                 cache[ref] = (at, entry)
+            retire(running, cache)
         except Exception:
             logging.exception("Cycle failed, will retry")
         wake.wait(60)

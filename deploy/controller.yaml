@@ -50,7 +50,7 @@ spec:
       serviceAccountName: patchpilot
       containers:
         - name: controller
-          image: patchpilot:0.2.1
+          image: patchpilot:0.3.0
           resources:
             requests: {cpu: 100m, memory: 256Mi}
             limits: {memory: 3Gi}
