@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 import kopf
 from kubernetes import client, config
+from prometheus_client import Gauge, start_http_server
 
 import publish
 import scan
@@ -72,6 +73,34 @@ def retire(running, cache):
         logging.info("%s replaced, resolved: %s, still open: %s", old, before - still, still)
 
 
+TOTAL = Gauge("patchpilot_findings", "Findings on running images")
+P1 = Gauge("patchpilot_p1_findings", "P1 findings on running images")
+EXPLOITED = Gauge("patchpilot_exploited_vulnerabilities", "Known exploited, per image")
+ERRORS = Gauge("patchpilot_scan_errors", "Running images whose scan failed")
+DETECTION = Gauge("patchpilot_detection_seconds", "From noticing a new image to its report")
+REMEDIATION = Gauge("patchpilot_remediation_seconds", "From report to replacement", ["report"])
+for gauge in (TOTAL, P1, EXPLOITED, ERRORS, DETECTION):
+    gauge.set(float("nan"))
+
+
+def export(running):
+    api = client.CustomObjectsApi()
+    items = api.list_namespaced_custom_object(
+        publish.GROUP, publish.VERSION, NAMESPACE, publish.PLURAL)["items"]
+    live = [i["report"] for i in items if i["report"]["image"] in running]
+    errors = sum(r["status"] == "error" for r in live)
+    ERRORS.set(errors)
+    for gauge, key in ((TOTAL, "total"), (P1, "p1"), (EXPLOITED, "exploited")):
+        # unknown is not zero
+        gauge.set(float("nan") if errors or not live else sum(r.get(key, 0) for r in live))
+    for item in items:
+        end = item["report"].get("replacedAt")
+        if end:
+            start = item["metadata"]["creationTimestamp"].replace("Z", "+00:00")
+            seconds = datetime.fromisoformat(end) - datetime.fromisoformat(start)
+            REMEDIATION.labels(item["metadata"]["name"]).set(seconds.total_seconds())
+
+
 def worker():
     cache = {}
     while True:
@@ -84,7 +113,10 @@ def worker():
                 at, entry = cache.get(ref, (0, None))
                 stale = time.monotonic() - at > RESCAN_SECONDS
                 if entry is None or entry["status"] == "error" or stale:
+                    new = entry is None
                     at, entry = time.monotonic(), scan_image(ref, pods)
+                    if new:
+                        DETECTION.set(time.monotonic() - at)
                 elif entry["pods"] == pods and entry.get("exposed") == bool(public & set(pods)):
                     continue
                 entry["pods"] = pods
@@ -92,6 +124,7 @@ def worker():
                 save(entry)
                 cache[ref] = (at, entry)
             retire(running, cache)
+            export(running)
         except Exception:
             logging.exception("Cycle failed, will retry")
         wake.wait(60)
@@ -104,6 +137,7 @@ def start(settings, **_):
         config.load_incluster_config()
     else:
         config.load_kube_config()
+    start_http_server(8000)
     threading.Thread(target=worker, daemon=True).start()
 
 

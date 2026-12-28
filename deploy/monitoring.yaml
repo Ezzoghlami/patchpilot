@@ -1,0 +1,35 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata: {name: patchpilot, namespace: patchpilot}
+spec:
+  selector:
+    matchLabels: {app: patchpilot}
+  podMetricsEndpoints:
+    - {port: metrics}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: patchpilot-dashboard
+  namespace: monitoring
+  labels: {grafana_dashboard: "1"}
+data:
+  patchpilot.json: |
+    {"title": "PatchPilot", "uid": "patchpilot", "refresh": "30s",
+     "time": {"from": "now-6h", "to": "now"},
+     "panels": [
+      {"id": 1, "type": "stat", "title": "P1 findings", "gridPos": {"x": 0, "y": 0, "w": 6, "h": 6},
+       "targets": [{"refId": "A", "expr": "patchpilot_p1_findings"}]},
+      {"id": 2, "type": "stat", "title": "Known exploited", "gridPos": {"x": 6, "y": 0, "w": 6, "h": 6},
+       "targets": [{"refId": "A", "expr": "patchpilot_exploited_vulnerabilities"}]},
+      {"id": 3, "type": "stat", "title": "Scan errors", "gridPos": {"x": 12, "y": 0, "w": 6, "h": 6},
+       "targets": [{"refId": "A", "expr": "patchpilot_scan_errors"}]},
+      {"id": 4, "type": "stat", "title": "Detection time", "gridPos": {"x": 18, "y": 0, "w": 6, "h": 6},
+       "fieldConfig": {"defaults": {"unit": "s"}},
+       "targets": [{"refId": "A", "expr": "patchpilot_detection_seconds"}]},
+      {"id": 5, "type": "timeseries", "title": "All findings", "gridPos": {"x": 0, "y": 6, "w": 12, "h": 9},
+       "targets": [{"refId": "A", "expr": "patchpilot_findings"}]},
+      {"id": 6, "type": "bargauge", "title": "Remediation time", "gridPos": {"x": 12, "y": 6, "w": 12, "h": 9},
+       "fieldConfig": {"defaults": {"unit": "s"}},
+       "targets": [{"refId": "A", "expr": "patchpilot_remediation_seconds", "legendFormat": "{{report}}"}]}
+     ]}
