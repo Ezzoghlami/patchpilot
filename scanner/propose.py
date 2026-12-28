@@ -4,6 +4,8 @@ import os
 import re
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -24,8 +26,17 @@ def github(method, path, body=None):
         headers={"Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}",
                  "Accept": "application/vnd.github+json"},
     )
-    with urllib.request.urlopen(request, timeout=30) as response:
-        return json.load(response)
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return json.load(response)
+        except urllib.error.HTTPError as error:
+            limited = error.code == 429 or (error.code == 403 and (
+                error.headers.get("retry-after")
+                or error.headers.get("x-ratelimit-remaining") == "0"))
+            if not limited or attempt == 2:
+                raise
+            time.sleep(min(int(error.headers.get("retry-after") or 60), 120))
 
 
 def run(*command):
@@ -63,13 +74,20 @@ def main():
         return print("The new image is not safer, no pull request")
 
     main_sha = github("GET", "git/ref/heads/main")["object"]["sha"]
-    github("POST", "git/refs", {"ref": f"refs/heads/{branch}", "sha": main_sha})
-    github("PUT", f"contents/{FILE}", {
-        "message": "Update demo image to a safer build",
-        "content": base64.b64encode(text.replace(old, new).encode()).decode(),
-        "sha": current["sha"],
-        "branch": branch,
-    })
+    try:
+        github("POST", "git/refs", {"ref": f"refs/heads/{branch}", "sha": main_sha})
+    except urllib.error.HTTPError as error:
+        if error.code != 422:  # 422: the branch already exists
+            raise
+    on_branch = github("GET", f"contents/{FILE}?ref={branch}")
+    wanted = text.replace(old, new)
+    if base64.b64decode(on_branch["content"]).decode() != wanted:
+        github("PUT", f"contents/{FILE}", {
+            "message": "Update demo image to a safer build",
+            "content": base64.b64encode(wanted.encode()).decode(),
+            "sha": on_branch["sha"],
+            "branch": branch,
+        })
     rows = "\n".join(f"| {k} | {before[k]} | {after[k]} |" for k in before)
     pr = github("POST", "pulls", {
         "title": "PatchPilot: safer demo image",
