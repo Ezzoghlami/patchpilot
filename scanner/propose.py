@@ -50,17 +50,17 @@ def main():
     text = base64.b64decode(current["content"]).decode()
     old = re.search(rf"{IMAGE}@sha256:[0-9a-f]{{64}}", text).group(0)
     if old == new:
-        sys.exit("This image is already deployed")
+        return print("This image is already deployed")
 
     branch = f"patchpilot/{digest[7:19]}"
     query = urllib.parse.urlencode({"head": f"Ezzoghlami:{branch}", "state": "open"})
     if github("GET", f"pulls?{query}"):
-        sys.exit("A pull request is already open for this image")
+        return print("A pull request is already open for this image")
 
     before, after = summary(old), summary(new)
     print("before", before, "\nafter ", after)
     if after["P1"] >= before["P1"] or after["exploited"] > before["exploited"]:
-        sys.exit("The new image is not safer, no pull request")
+        return print("The new image is not safer, no pull request")
 
     main_sha = github("GET", "git/ref/heads/main")["object"]["sha"]
     github("POST", "git/refs", {"ref": f"refs/heads/{branch}", "sha": main_sha})
