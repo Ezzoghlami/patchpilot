@@ -34,7 +34,7 @@ flowchart LR
 
 - **Pipeline:** tests the app, builds it, creates an SBOM with Syft, signs it keylessly with Cosign and pushes it to GHCR.
 - **Proposal:** verifies the signature, scans the deployed and new images with Grype, and opens a pull request only if the new one has fewer P1 findings and no more known exploited ones.
-- **Admission:** Kyverno refuses unsigned images from this project's registry.
+- **Admission:** Kyverno refuses unsigned images and images from other registries.
 - **Controller:** a Python (Kopf) controller scans running images, writes `VulnerabilityReport` resources and records which P1 findings disappeared after a replacement.
 
 The pull request job runs in GitHub Actions, so the cluster never holds a GitHub write token. It compares images directly and is not triggered by the controller's reports.
@@ -97,13 +97,19 @@ Image names and the signing identity are hard-coded. Change them in `ci.yml`, `s
 
 ## Limits
 
-- Handles one demo application and watches only the `default` namespace.
-- The weekly rebuild picks up base image updates; pinned Python dependencies are upgraded by hand.
-- Signature checks cover this project's images, not other registries or init containers. The policy also lists a `ttl.sh` test prefix.
-- Reports keep the 20 top findings, which limits before/after comparison for larger P1 lists.
-- The controller image is built locally and is not signed.
-- The vulnerability database is downloaded again after each restart.
-- The remediation time metric runs from the first report to replacement, including idle time.
+- Pull requests are opened for one application (the demo). The controller can watch several namespaces.
+- Kyverno policies apply to the `default` namespace only. Ephemeral debug containers are not checked.
+- The controller scans running containers, not init containers.
+- The cluster runs a locally built controller image; the pipeline also publishes a signed one.
+- The proposal ranks images as not exposed, so its P1 count can be lower than the controller's.
+- The remediation time metric includes the time a pull request waits for review.
+
+## Watching another namespace
+
+```bash
+kubectl create rolebinding patchpilot -n <name> --clusterrole=patchpilot-namespace --serviceaccount=patchpilot:patchpilot
+kubectl set env -n patchpilot deploy/patchpilot WATCH_NAMESPACES=default,<name>
+```
 
 ## Existing tools
 
@@ -111,10 +117,8 @@ This is a learning project, not a replacement for mature tools. [Trivy Operator]
 
 ## Next steps
 
-- Persist the vulnerability database
-- Support several applications and namespaces
-- Sign the controller image
-- Test that images signed by another identity are refused
+- Open pull requests for several applications
+- Run the signed controller image and enforce its signature
 
 ## Author
 

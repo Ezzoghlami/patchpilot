@@ -6,9 +6,10 @@ apiVersion: v1
 kind: ServiceAccount
 metadata: {name: patchpilot, namespace: patchpilot}
 ---
+# Rights inside one watched namespace. Grant them with a RoleBinding per namespace.
 apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata: {name: patchpilot, namespace: default}
+kind: ClusterRole
+metadata: {name: patchpilot-namespace}
 rules:
   - {apiGroups: [""], resources: [pods], verbs: [get, list, watch]}
   - {apiGroups: [""], resources: [services], verbs: [list]}
@@ -18,7 +19,7 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata: {name: patchpilot, namespace: default}
-roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: patchpilot}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: patchpilot-namespace}
 subjects:
   - {kind: ServiceAccount, name: patchpilot, namespace: patchpilot}
 ---
@@ -36,11 +37,20 @@ roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: patchpil
 subjects:
   - {kind: ServiceAccount, name: patchpilot, namespace: patchpilot}
 ---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: grype-db, namespace: patchpilot}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 8Gi}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata: {name: patchpilot, namespace: patchpilot}
 spec:
   replicas: 1
+  strategy: {type: Recreate}
   selector:
     matchLabels: {app: patchpilot}
   template:
@@ -48,15 +58,34 @@ spec:
       labels: {app: patchpilot}
     spec:
       serviceAccountName: patchpilot
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
       containers:
         - name: controller
-          image: patchpilot:0.5.0
+          image: patchpilot:0.6.0
+          command: [kopf, run, controller.py, --standalone, "--namespace=$(WATCH_NAMESPACES)", "--liveness=http://0.0.0.0:8080/healthz"]
+          env:
+            - {name: WATCH_NAMESPACES, value: default}
           ports: [{name: metrics, containerPort: 8000}]
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
           resources:
             requests: {cpu: 100m, memory: 256Mi}
             limits: {memory: 3Gi}
           volumeMounts:
             - {name: tmp, mountPath: /tmp}
+            - {name: grype-db, mountPath: /var/lib/grype}
       volumes:
         - name: tmp
           emptyDir: {}
+        - name: grype-db
+          persistentVolumeClaim: {claimName: grype-db}

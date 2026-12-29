@@ -15,6 +15,7 @@ import scan
 IMAGE = "ghcr.io/ezzoghlami/patchpilot-demo"
 REPO = "Ezzoghlami/patchpilot-gitops"
 FILE = "apps/demo/demo.yaml"
+BRANCH = "patchpilot/demo-app"
 WORKFLOW = "https://github.com/Ezzoghlami/patchpilot/.github/workflows/ci.yml@refs/heads/main"
 
 
@@ -47,6 +48,7 @@ def summary(ref):
     found = risk.rank(scan.parse(scan.scan(ref)))
     return {"total": len(found),
             "P1": sum(f["priority"] == "P1" for f in found),
+            "p1_ids": {f["id"] for f in found if f["priority"] == "P1"},
             "exploited": len({f["id"] for f in found if f["known_exploited"]})}
 
 
@@ -63,38 +65,44 @@ def main():
     if old == new:
         return print("This image is already deployed")
 
-    branch = f"patchpilot/{digest[7:19]}"
-    query = urllib.parse.urlencode({"head": f"Ezzoghlami:{branch}", "state": "open"})
-    if github("GET", f"pulls?{query}"):
-        return print("A pull request is already open for this image")
+    query = urllib.parse.urlencode({"head": f"Ezzoghlami:{BRANCH}", "state": "open"})
+    pulls = github("GET", f"pulls?{query}")
+    if pulls:
+        proposed = base64.b64decode(github("GET", f"contents/{FILE}?ref={BRANCH}")["content"]).decode()
+        if new in proposed:
+            return print("A pull request is already open for this image")
 
     before, after = summary(old), summary(new)
+    added = after.pop("p1_ids") - before.pop("p1_ids")
     print("before", before, "\nafter ", after)
+    if added:
+        return print(f"The new image adds P1 findings {sorted(added)}, no pull request")
     if after["P1"] >= before["P1"] or after["exploited"] > before["exploited"]:
         return print("The new image is not safer, no pull request")
 
+    # one branch per application: it always restarts from main
     main_sha = github("GET", "git/ref/heads/main")["object"]["sha"]
     try:
-        github("POST", "git/refs", {"ref": f"refs/heads/{branch}", "sha": main_sha})
+        github("POST", "git/refs", {"ref": f"refs/heads/{BRANCH}", "sha": main_sha})
     except urllib.error.HTTPError as error:
         if error.code != 422:  # 422: the branch already exists
             raise
-    on_branch = github("GET", f"contents/{FILE}?ref={branch}")
-    wanted = text.replace(old, new)
-    if base64.b64decode(on_branch["content"]).decode() != wanted:
-        github("PUT", f"contents/{FILE}", {
-            "message": "Update demo image to a safer build",
-            "content": base64.b64encode(wanted.encode()).decode(),
-            "sha": on_branch["sha"],
-            "branch": branch,
-        })
-    rows = "\n".join(f"| {k} | {before[k]} | {after[k]} |" for k in before)
-    pr = github("POST", "pulls", {
-        "title": "PatchPilot: safer demo image",
-        "head": branch,
-        "base": "main",
-        "body": f"Signature verified.\n\n| | Before | After |\n|---|---|---|\n{rows}\n\nNew image: `{new}`",
+        github("PATCH", f"git/refs/heads/{BRANCH}", {"sha": main_sha, "force": True})
+    github("PUT", f"contents/{FILE}", {
+        "message": "Update demo image to a safer build",
+        "content": base64.b64encode(text.replace(old, new).encode()).decode(),
+        "sha": github("GET", f"contents/{FILE}?ref={BRANCH}")["sha"],
+        "branch": BRANCH,
     })
+    rows = "\n".join(f"| {k} | {before[k]} | {after[k]} |" for k in before)
+    details = f"Signature verified.\n\n| | Before | After |\n|---|---|---|\n{rows}\n\nNew image: `{new}`"
+    # resetting the branch can close an open pull request, so look again
+    pulls = github("GET", f"pulls?{query}")
+    if pulls:
+        pr = github("PATCH", f"pulls/{pulls[0]['number']}", {"body": details})
+    else:
+        pr = github("POST", "pulls", {"title": "PatchPilot: safer demo image",
+                                      "head": BRANCH, "base": "main", "body": details})
     print(pr["html_url"])
 
 

@@ -209,12 +209,12 @@ data:
        "targets": [
         {
          "refId": "A",
-         "expr": "max by (report) (patchpilot_remediation_seconds)",
-         "legendFormat": "{{report}}",
+         "expr": "max by (namespace, report) (patchpilot_remediation_seconds)",
+         "legendFormat": "{{namespace}} {{report}}",
          "instant": true
         }
        ],
-       "description": "First report to replacement, includes idle time"
+       "description": "First seen to replacement, includes waiting for review"
       },
       {
        "id": 7,
@@ -252,7 +252,7 @@ data:
        "targets": [
         {
          "refId": "A",
-         "expr": "max by (report, status) (patchpilot_image_p1)",
+         "expr": "max by (namespace, report, status) (patchpilot_image_p1)",
          "instant": true,
          "legendFormat": "{{status}} {{report}}"
         }

@@ -8,17 +8,30 @@ on:
 
 permissions:
   contents: read
-  packages: write
-  id-token: write
 
 env:
   IMAGE: ghcr.io/ezzoghlami/patchpilot-demo
 
 jobs:
-  build:
+  test:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Test the scanner and the controller
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -r scanner/requirements-dev.txt
+          cd scanner && ../.venv/bin/python -m pytest
+
+  build:
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Test
         run: |
@@ -30,8 +43,10 @@ jobs:
       - name: Install Syft and Cosign
         run: |
           curl -sSfL https://get.anchore.io/syft | sudo sh -s -- -b /usr/local/bin v1.58.0
-          curl -sSfLo cosign https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64
-          sudo install -m 0755 cosign /usr/local/bin/cosign
+          base=https://github.com/sigstore/cosign/releases/download/v3.1.7
+          curl -sSfLO $base/cosign-linux-amd64 -O $base/cosign_checksums.txt
+          grep ' cosign-linux-amd64$' cosign_checksums.txt | sha256sum --check
+          sudo install -m 0755 cosign-linux-amd64 /usr/local/bin/cosign
 
       - name: Log in to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
@@ -48,6 +63,33 @@ jobs:
           cosign sign --yes "$REF"
           cosign attest --yes --type spdxjson --predicate sbom.spdx.json "$REF"
 
+  controller:
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      CONTROLLER: ghcr.io/ezzoghlami/patchpilot-controller
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Install Cosign
+        run: |
+          base=https://github.com/sigstore/cosign/releases/download/v3.1.7
+          curl -sSfLO $base/cosign-linux-amd64 -O $base/cosign_checksums.txt
+          grep ' cosign-linux-amd64$' cosign_checksums.txt | sha256sum --check
+          sudo install -m 0755 cosign-linux-amd64 /usr/local/bin/cosign
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+      - name: Build, push and sign the controller
+        run: |
+          docker build --pull -t "$CONTROLLER:$GITHUB_SHA" scanner
+          docker push "$CONTROLLER:$GITHUB_SHA"
+          REF=$(docker inspect --format='{{index .RepoDigests 0}}' "$CONTROLLER:$GITHUB_SHA")
+          cosign sign --yes "$REF"
+          echo "Controller image: $REF" >> "$GITHUB_STEP_SUMMARY"
+
   propose:
     needs: build
     runs-on: ubuntu-24.04
@@ -55,15 +97,17 @@ jobs:
       contents: read
       packages: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Install tools
         run: |
           curl -sSfL https://get.anchore.io/grype | sudo sh -s -- -b /usr/local/bin v0.124.0
-          curl -sSfLo cosign https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64
-          sudo install -m 0755 cosign /usr/local/bin/cosign
+          base=https://github.com/sigstore/cosign/releases/download/v3.1.7
+          curl -sSfLO $base/cosign-linux-amd64 -O $base/cosign_checksums.txt
+          grep ' cosign-linux-amd64$' cosign_checksums.txt | sha256sum --check
+          sudo install -m 0755 cosign-linux-amd64 /usr/local/bin/cosign
           python3 -m venv .venv
-          .venv/bin/pip install kubernetes
+          .venv/bin/pip install -r scanner/requirements.txt
 
       - name: Propose a safer image
         env:

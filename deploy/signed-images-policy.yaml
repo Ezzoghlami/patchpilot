@@ -17,7 +17,6 @@ spec:
         resources: [pods]
   matchImageReferences:
     - glob: ghcr.io/ezzoghlami/*
-    - glob: ttl.sh/patchpilot-*   # only for the test below
   attestors:
     - name: github
       cosign:
@@ -28,5 +27,5 @@ spec:
         ctlog:
           url: https://rekor.sigstore.dev
   validations:
-    - expression: images.containers.map(image, verifyImageSignatures(image, [attestors.github])).all(count, count > 0)
+    - expression: (images.containers + images.?initContainers.orValue([])).map(image, verifyImageSignatures(image, [attestors.github])).all(count, count > 0)
       message: Image is not signed by the PatchPilot pipeline.

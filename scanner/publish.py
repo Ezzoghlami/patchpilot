@@ -25,6 +25,8 @@ def build(entry):
         report["fixable"] = sum(1 for f in findings if f["fixed_in"])
         report["exploited"] = len({f["id"] for f in findings if f["known_exploited"]})
         report["topFindings"] = findings[:20]
+        # every P1 id, so that before/after comparison is never truncated
+        report["p1Ids"] = sorted({f["id"] for f in findings if f["priority"] == "P1"})
     return {
         "apiVersion": f"{GROUP}/{VERSION}",
         "kind": "VulnerabilityReport",

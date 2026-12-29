@@ -58,7 +58,11 @@ kubectl apply -f deploy/crd.yaml
 kubectl wait --for=condition=established crd/vulnerabilityreports.patchpilot.io
 kubectl apply -f deploy/controller.yaml -f deploy/monitoring.yaml
 kubectl wait -n kyverno --for=condition=Available deployment --all --timeout=600s
-wait_for "signature policy accepted" kubectl apply -f deploy/signed-images-policy.yaml
+# the ttl.sh prefix exists only in the test cluster
+apply_test_policy() {
+  sed 's|^    - glob: ghcr.io/ezzoghlami/\*$|&\n    - glob: ttl.sh/patchpilot-*|' deploy/signed-images-policy.yaml | kubectl apply -f -
+}
+wait_for "signature policy accepted" apply_test_policy
 kubectl rollout status -n patchpilot deployment/patchpilot --timeout=300s
 sleep 30
 
@@ -74,6 +78,22 @@ docker push -q "$T"
 if OUT=$(kubectl run unsigned --image="$T" 2>&1); then fail "unsigned image accepted"; fi
 [[ $OUT == *"not signed by the PatchPilot pipeline"* ]] || fail "unexpected error: $OUT"
 ok "unsigned image refused"
+
+U=ghcr.io/ezzoghlami/patchpilot-untrusted:test
+if docker manifest inspect "$U" >/dev/null 2>&1; then
+  if OUT=$(kubectl run untrusted --image="$U" 2>&1); then fail "image signed by another identity accepted"; fi
+  [[ $OUT == *"not signed by the PatchPilot pipeline"* ]] || fail "unexpected error: $OUT"
+  ok "image signed by another identity refused"
+else
+  echo "SKIP: run the untrusted-image workflow once and make the package public"
+fi
+
+kubectl apply -f deploy/signed-images-policy.yaml
+wait_for "registry policy accepted" kubectl apply -f deploy/allowed-registries-policy.yaml
+sleep 15
+if OUT=$(kubectl run foreign --image=nginx:1.29 --dry-run=server 2>&1); then fail "foreign registry accepted"; fi
+[[ $OUT == *"Only images from"* ]] || fail "unexpected error: $OUT"
+ok "other registries refused"
 
 step "Vulnerable deploy to verified fix"
 kubectl create deployment e2e --image="$OLD"
