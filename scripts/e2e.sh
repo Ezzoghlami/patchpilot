@@ -23,6 +23,10 @@ field() { kubectl get vr "$(report "$1")" -o jsonpath="{.report.$2}"; }
 scanned() { [ "$(field "$1" status)" = scanned ]; }
 has_p1() { [ "$(field "$1" p1)" -gt 0 ]; }
 replaced() { [ "$(field "$1" status)" = replaced ]; }
+prometheus() {
+  kubectl exec -n patchpilot deploy/patchpilot -- python -c \
+    'import json,urllib.request as u;r=json.load(u.urlopen("http://prometheus-operated.monitoring:9090/api/v1/query?query=patchpilot_p1_findings"))["data"]["result"];assert r and r[0]["value"][1]!="NaN"'
+}
 metrics() {
   kubectl exec -n patchpilot deploy/patchpilot -- python -c \
     'import urllib.request;print(urllib.request.urlopen("http://localhost:8000").read().decode())' |
@@ -52,7 +56,9 @@ docker build -q -t "$TAG" scanner
 k3d image import "$TAG" -c patchpilot
 kubectl apply -f deploy/crd.yaml
 kubectl wait --for=condition=established crd/vulnerabilityreports.patchpilot.io
-kubectl apply -f deploy/controller.yaml -f deploy/monitoring.yaml -f deploy/signed-images-policy.yaml
+kubectl apply -f deploy/controller.yaml -f deploy/monitoring.yaml
+kubectl wait -n kyverno --for=condition=Available deployment --all --timeout=600s
+wait_for "signature policy accepted" kubectl apply -f deploy/signed-images-policy.yaml
 kubectl rollout status -n patchpilot deployment/patchpilot --timeout=300s
 sleep 30
 
@@ -76,9 +82,19 @@ wait_for "vulnerable image scanned" scanned "$OLD"
 wait_for "vulnerable image has P1 findings" has_p1 "$OLD"
 kubectl set image deployment/e2e "*=$NEW"
 wait_for "old report marked replaced" replaced "$OLD"
-echo "resolved: $(field "$OLD" resolvedP1)"
-echo "still open: $(field "$OLD" openP1)"
+RESOLVED=$(field "$OLD" resolvedP1)
+OPEN=$(field "$OLD" openP1)
+echo "resolved: $RESOLVED"
+echo "still open: $OPEN"
+[[ $OPEN == "[]" ]] || fail "old P1 findings remain open"
+[[ -n $RESOLVED && $RESOLVED != "[]" ]] || fail "nothing was resolved"
+OLD_P1=$(field "$OLD" p1)
+NEW_P1=$(field "$NEW" p1)
+((NEW_P1 < OLD_P1)) || fail "new image is not safer: $OLD_P1 -> $NEW_P1"
+ok "P1 reduced: $OLD_P1 -> $NEW_P1"
+((NEW_P1 == 0)) || echo "WARNING: $NEW_P1 P1 findings in the current image"
 wait_for "metrics exported" metrics
+wait_for "Prometheus collects the metrics" prometheus
 
 kubectl delete deployment e2e
 kubectl get vr
