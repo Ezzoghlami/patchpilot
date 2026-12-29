@@ -37,10 +37,28 @@ data:
        "targets": [
         {
          "refId": "A",
-         "expr": "patchpilot_p1_findings"
+         "expr": "max (patchpilot_p1_findings)",
+         "instant": true
         }
        ],
-       "description": "Current: running images"
+       "description": "Current: running images",
+       "fieldConfig": {
+        "defaults": {
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           },
+           {
+            "color": "red",
+            "value": 1
+           }
+          ]
+         }
+        }
+       }
       },
       {
        "id": 2,
@@ -55,10 +73,28 @@ data:
        "targets": [
         {
          "refId": "A",
-         "expr": "patchpilot_exploited_vulnerabilities"
+         "expr": "max (patchpilot_exploited_vulnerabilities)",
+         "instant": true
         }
        ],
-       "description": "Current: running images"
+       "description": "Current: running images",
+       "fieldConfig": {
+        "defaults": {
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           },
+           {
+            "color": "red",
+            "value": 1
+           }
+          ]
+         }
+        }
+       }
       },
       {
        "id": 3,
@@ -73,10 +109,28 @@ data:
        "targets": [
         {
          "refId": "A",
-         "expr": "patchpilot_scan_errors"
+         "expr": "max (patchpilot_scan_errors)",
+         "instant": true
         }
        ],
-       "description": "Current: failed scans"
+       "description": "Current: failed scans",
+       "fieldConfig": {
+        "defaults": {
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           },
+           {
+            "color": "red",
+            "value": 1
+           }
+          ]
+         }
+        }
+       }
       },
       {
        "id": 4,
@@ -90,13 +144,18 @@ data:
        },
        "fieldConfig": {
         "defaults": {
-         "unit": "s"
+         "unit": "s",
+         "color": {
+          "mode": "fixed",
+          "fixedColor": "blue"
+         }
         }
        },
        "targets": [
         {
          "refId": "A",
-         "expr": "patchpilot_detection_seconds"
+         "expr": "max (patchpilot_detection_seconds)",
+         "instant": true
         }
        ],
        "description": "Last new image, noticed to reported"
@@ -114,16 +173,19 @@ data:
        "targets": [
         {
          "refId": "A",
-         "expr": "patchpilot_findings",
+         "expr": "max (patchpilot_findings)",
          "legendFormat": "all"
         },
         {
          "refId": "B",
-         "expr": "patchpilot_fixable_findings",
+         "expr": "max (patchpilot_fixable_findings)",
          "legendFormat": "fixable"
         }
        ],
-       "description": "History of running images"
+       "description": "History of running images",
+       "fieldConfig": {
+        "defaults": {}
+       }
       },
       {
        "id": 6,
@@ -137,14 +199,19 @@ data:
        },
        "fieldConfig": {
         "defaults": {
-         "unit": "s"
+         "unit": "s",
+         "color": {
+          "mode": "fixed",
+          "fixedColor": "blue"
+         }
         }
        },
        "targets": [
         {
          "refId": "A",
-         "expr": "patchpilot_remediation_seconds",
-         "legendFormat": "{{report}}"
+         "expr": "max by (report) (patchpilot_remediation_seconds)",
+         "legendFormat": "{{report}}",
+         "instant": true
         }
        ],
        "description": "First report to replacement, includes idle time"
@@ -163,10 +230,13 @@ data:
        "targets": [
         {
          "refId": "A",
-         "expr": "patchpilot_p1_findings",
+         "expr": "max (patchpilot_p1_findings)",
          "legendFormat": "P1"
         }
-       ]
+       ],
+       "fieldConfig": {
+        "defaults": {}
+       }
       },
       {
        "id": 8,
@@ -182,11 +252,28 @@ data:
        "targets": [
         {
          "refId": "A",
-         "expr": "patchpilot_image_p1",
+         "expr": "max by (report, status) (patchpilot_image_p1)",
          "instant": true,
          "legendFormat": "{{status}} {{report}}"
         }
-       ]
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "green",
+            "value": null
+           },
+           {
+            "color": "red",
+            "value": 1
+           }
+          ]
+         }
+        }
+       }
       }
      ]
     }
