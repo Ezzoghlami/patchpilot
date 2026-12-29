@@ -15,21 +15,178 @@ metadata:
   labels: {grafana_dashboard: "1"}
 data:
   patchpilot.json: |
-    {"title": "PatchPilot", "uid": "patchpilot", "refresh": "30s",
-     "time": {"from": "now-6h", "to": "now"},
+    {
+     "title": "PatchPilot",
+     "uid": "patchpilot",
+     "refresh": "30s",
+     "time": {
+      "from": "now-1h",
+      "to": "now"
+     },
      "panels": [
-      {"id": 1, "type": "stat", "title": "P1 findings", "gridPos": {"x": 0, "y": 0, "w": 6, "h": 6},
-       "targets": [{"refId": "A", "expr": "patchpilot_p1_findings"}]},
-      {"id": 2, "type": "stat", "title": "Known exploited", "gridPos": {"x": 6, "y": 0, "w": 6, "h": 6},
-       "targets": [{"refId": "A", "expr": "patchpilot_exploited_vulnerabilities"}]},
-      {"id": 3, "type": "stat", "title": "Scan errors", "gridPos": {"x": 12, "y": 0, "w": 6, "h": 6},
-       "targets": [{"refId": "A", "expr": "patchpilot_scan_errors"}]},
-      {"id": 4, "type": "stat", "title": "Detection time", "gridPos": {"x": 18, "y": 0, "w": 6, "h": 6},
-       "fieldConfig": {"defaults": {"unit": "s"}},
-       "targets": [{"refId": "A", "expr": "patchpilot_detection_seconds"}]},
-      {"id": 5, "type": "timeseries", "title": "All findings", "gridPos": {"x": 0, "y": 6, "w": 12, "h": 9},
-       "targets": [{"refId": "A", "expr": "patchpilot_findings"}]},
-      {"id": 6, "type": "bargauge", "title": "Remediation time", "gridPos": {"x": 12, "y": 6, "w": 12, "h": 9},
-       "fieldConfig": {"defaults": {"unit": "s"}},
-       "targets": [{"refId": "A", "expr": "patchpilot_remediation_seconds", "legendFormat": "{{report}}"}]}
-     ]}
+      {
+       "id": 1,
+       "type": "stat",
+       "title": "P1 findings",
+       "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 6
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "expr": "patchpilot_p1_findings"
+        }
+       ],
+       "description": "Current: running images"
+      },
+      {
+       "id": 2,
+       "type": "stat",
+       "title": "Known exploited",
+       "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 6
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "expr": "patchpilot_exploited_vulnerabilities"
+        }
+       ],
+       "description": "Current: running images"
+      },
+      {
+       "id": 3,
+       "type": "stat",
+       "title": "Scan errors",
+       "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 6
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "expr": "patchpilot_scan_errors"
+        }
+       ],
+       "description": "Current: failed scans"
+      },
+      {
+       "id": 4,
+       "type": "stat",
+       "title": "Detection time",
+       "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 6
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "s"
+        }
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "expr": "patchpilot_detection_seconds"
+        }
+       ],
+       "description": "Last new image, noticed to reported"
+      },
+      {
+       "id": 5,
+       "type": "timeseries",
+       "title": "All findings",
+       "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 12,
+        "h": 9
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "expr": "patchpilot_findings",
+         "legendFormat": "all"
+        },
+        {
+         "refId": "B",
+         "expr": "patchpilot_fixable_findings",
+         "legendFormat": "fixable"
+        }
+       ],
+       "description": "History of running images"
+      },
+      {
+       "id": 6,
+       "type": "stat",
+       "title": "Remediation time",
+       "gridPos": {
+        "x": 12,
+        "y": 6,
+        "w": 12,
+        "h": 9
+       },
+       "fieldConfig": {
+        "defaults": {
+         "unit": "s"
+        }
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "expr": "patchpilot_remediation_seconds",
+         "legendFormat": "{{report}}"
+        }
+       ],
+       "description": "First report to replacement, includes idle time"
+      },
+      {
+       "id": 7,
+       "type": "timeseries",
+       "title": "P1 over time",
+       "description": "History of running images",
+       "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 12,
+        "h": 9
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "expr": "patchpilot_p1_findings",
+         "legendFormat": "P1"
+        }
+       ]
+      },
+      {
+       "id": 8,
+       "type": "bargauge",
+       "title": "P1 per image: old vs current",
+       "description": "Latest scan of each image",
+       "gridPos": {
+        "x": 12,
+        "y": 15,
+        "w": 12,
+        "h": 9
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "expr": "patchpilot_image_p1",
+         "instant": true,
+         "legendFormat": "{{status}} {{report}}"
+        }
+       ]
+      }
+     ]
+    }

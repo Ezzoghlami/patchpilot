@@ -50,7 +50,7 @@ spec:
       serviceAccountName: patchpilot
       containers:
         - name: controller
-          image: patchpilot:0.4.0
+          image: patchpilot:0.5.0
           ports: [{name: metrics, containerPort: 8000}]
           resources:
             requests: {cpu: 100m, memory: 256Mi}

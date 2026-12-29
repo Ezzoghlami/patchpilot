@@ -83,14 +83,24 @@ for gauge in (TOTAL, P1, EXPLOITED, ERRORS, DETECTION):
     gauge.set(float("nan"))
 
 
+FIXABLE = Gauge("patchpilot_fixable_findings", "Fixable findings on running images")
+FIXABLE.set(float("nan"))
+IMAGE_P1 = Gauge("patchpilot_image_p1", "P1 findings per image", ["report", "status"])
+
+
 def export(running):
     api = client.CustomObjectsApi()
     items = api.list_namespaced_custom_object(
         publish.GROUP, publish.VERSION, NAMESPACE, publish.PLURAL)["items"]
     live = [i["report"] for i in items if i["report"]["image"] in running]
+    IMAGE_P1.clear()
+    for item in items:
+        r = item["report"]
+        if "p1" in r:
+            IMAGE_P1.labels(item["metadata"]["name"], r["status"]).set(r["p1"])
     errors = sum(r["status"] == "error" for r in live)
     ERRORS.set(errors)
-    for gauge, key in ((TOTAL, "total"), (P1, "p1"), (EXPLOITED, "exploited")):
+    for gauge, key in ((TOTAL, "total"), (P1, "p1"), (EXPLOITED, "exploited"), (FIXABLE, "fixable")):
         # unknown is not zero
         gauge.set(float("nan") if errors or not live else sum(r.get(key, 0) for r in live))
     for item in items:
