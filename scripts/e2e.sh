@@ -45,7 +45,7 @@ kubectl wait -n argocd --for=condition=Available deployment --all --timeout=600s
 helm repo add kyverno https://kyverno.github.io/kyverno/
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
 helm repo update >/dev/null
-helm install kyverno kyverno/kyverno --version "$KYVERNO_CHART" -n kyverno --create-namespace --wait --timeout 10m >/dev/null
+helm install kyverno kyverno/kyverno --version "$KYVERNO_CHART" -n kyverno --create-namespace --set backgroundController.enabled=false --set reportsController.enabled=false --set cleanupController.enabled=false --wait --timeout 10m >/dev/null
 helm install monitoring prometheus-community/kube-prometheus-stack --version "$MONITORING_CHART" \
   -n monitoring --create-namespace --set alertmanager.enabled=false \
   --set prometheus.prometheusSpec.podMonitorSelectorNilUsesHelmValues=false --wait --timeout 15m >/dev/null
@@ -74,7 +74,7 @@ NEW=$(kubectl get deployment demo -o jsonpath='{.spec.template.spec.containers[0
 step "Unsigned image"
 T=ttl.sh/patchpilot-unsigned-$RANDOM$RANDOM:1h
 echo 'FROM busybox' | docker build -q -t "$T" -
-docker push -q "$T"
+wait_for "test image pushed" docker push -q "$T"
 if OUT=$(kubectl run unsigned --image="$T" 2>&1); then fail "unsigned image accepted"; fi
 [[ $OUT == *"not signed by the PatchPilot pipeline"* ]] || fail "unexpected error: $OUT"
 ok "unsigned image refused"
