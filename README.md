@@ -99,10 +99,7 @@ Image names and the signing identity are hard-coded. Change them in `ci.yml`, `s
 
 - Pull requests are opened for one application (the demo). The controller can be configured for several namespaces; only `default` is tested.
 - Kyverno policies apply to the `default` namespace only. Ephemeral debug containers are not checked.
-- The controller scans running containers, not init containers.
 - The cluster runs a locally built controller image; the pipeline also publishes a signed one.
-- The proposal ranks images as not exposed, so its P1 count can be lower than the controller's.
-- The remediation time metric includes the time a pull request waits for review.
 
 ## Watching another namespace
 
