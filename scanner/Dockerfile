@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.15-slim
 COPY requirements.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 COPY --from=anchore/grype:v0.124.0 /grype /usr/local/bin/grype
